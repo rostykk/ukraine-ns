@@ -18,7 +18,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy_retry.outputs.page_url || steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,6 +32,19 @@ jobs:
         with:
           path: '.'
 
+      # GitHub's artifact service sometimes reports "No artifacts named
+      # github-pages" for a few seconds after a successful upload. Try once,
+      # and if it fails, wait and try again instead of failing the run.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Wait before retry
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy to GitHub Pages (retry)
+        id: deploy_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
